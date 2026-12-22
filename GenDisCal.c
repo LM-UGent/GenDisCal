@@ -987,6 +987,8 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
     renaminglevelmin = 6.0;
     renaminglevelmax = 7.0;
     nfiles = *numfiles;
+    /* stays 0 if no signature can be loaded */
+    *p_nsearch = 0;
     nocalc = set_basis_function(args, &bf, sig_len, &kmerlen);
     winsize = 0;
     if (bf == genosig_minhash) {
@@ -1181,12 +1183,33 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
         #ifndef NOOPENMP
         omp_set_num_threads(1);
         #endif
-        /* drop the files that could not be loaded: the code below expects the n loaded signatures to come first */
+        /* the query of a search is the last file: without it, the search would silently use another file as the query */
+        if (args_ispresent(args, "search") && nfiles > 0 && !result[nfiles - 1]) {
+            args_report_error(NULL, "The search query <%s> could not be loaded! Aborting.\n", sourcefiles[nfiles - 1]);
+            for (i = 0;i < nfiles;i++) {
+                if (result[i]) genosig_free(result[i]);
+                result[i] = NULL;
+            }
+            if (taxtree) taxtree_free(taxtree);
+            if (refgenes) genosig_free(refgenes);
+            *numfiles = 0;
+            return result;
+        }
+        /* move the files that could not be loaded to the end: the code below expects the n loaded signatures to come first */
+        /* the file names are moved along, so that sourcefiles[i] remains the source of result[i] */
         j = 0;
         for (i = 0;i < nfiles;i++) {
-            if (result[i]) result[j++] = result[i];
+            if (result[i]) {
+                if (i != j) {
+                    result[j] = result[i];
+                    result[i] = NULL;
+                    tmpstr = sourcefiles[j];
+                    sourcefiles[j] = sourcefiles[i];
+                    sourcefiles[i] = tmpstr;
+                }
+                j++;
+            }
         }
-        for (i = j;i < nfiles;i++) result[i] = NULL;
         /* report loading result */
         args_report_progress(NULL, _LLD_ "/" _LLD_ " (%d%%) files loaded \n", n, nfiles, (int)((n * 100) / nfiles));
         if (n != nfiles) {
