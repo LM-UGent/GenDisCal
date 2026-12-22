@@ -2164,7 +2164,8 @@ double genodist_pearscorr_unbound(genosig_t* A, genosig_t* B, any_t flags) {
     /* if different signature types are supplied, don't bother comparing them */
     if (A->sigtype != B->sigtype) return result;
     if (A->siglen == 0 || B->siglen == 0) return result;
-    if (A == B) return 0;
+    /* this is a correlation, not a distance: identical means 1 */
+    if (A == B) return 1;
 
     if (A->sigtype == _SIGTYPE_DBL) {
         /* only compare vectors with the same length */
@@ -2195,7 +2196,8 @@ double genodist_rankcorr_unbound(genosig_t* A, genosig_t* B, any_t flags) {
     /* if different signature types are supplied, don't bother comparing them */
     if (A->sigtype != B->sigtype) return result;
     if (A->siglen == 0 || B->siglen == 0) return result;
-    if (A == B) return 0;
+    /* this is a correlation, not a distance: identical means 1 */
+    if (A == B) return 1;
 
     if (A->sigtype == _SIGTYPE_DBL) {
         /* only compare vectors with the same length */
