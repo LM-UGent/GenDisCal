@@ -630,6 +630,9 @@ char* PFreadline(PF_t* f) {
     char* line;
     char* lineend;
     if (!f || !f->filepointer) return NULL;
+    /* The last byte of the buffer only ever holds the terminator of a full
+       buffer: reaching it means the buffer is used up, not that the file ended. */
+    if (f->bufpos == PFBUFFER - 1) f->bufpos = PFBUFFER;
     if (f->bufpos < PFBUFFER && f->buffer[f->bufpos] == 0)return NULL;
     line = calloc(1, sizeof(char));
     bufpos = (size_t) f->bufpos;
@@ -649,6 +652,12 @@ char* PFreadline(PF_t* f) {
         readbytes = fread(f->buffer, 1, PFBUFFER-1, f->filepointer);
 #endif
         f->buffer[readbytes] = 0;
+        if (readbytes == 0 && totlinelen == 0) {
+            /* nothing was left to read: this is the end of the file, not an empty line */
+            f->bufpos = 0;
+            free(line);
+            return NULL;
+        }
         lineend = _PFstrreadline(f->buffer, &bufpos, &extension);
         totlinelen += extension;
         line = realloc(line, totlinelen + 1);
