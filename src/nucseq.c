@@ -283,7 +283,7 @@ nucseq** nucseq_array_from_fasta(PF_t* f, size_t* OUT_count, int saveseqnames, s
         strfill = 0;
         stralloc = 0;
     }
-    if (*p_badcount)*p_badcount = invalids;
+    if (p_badcount)*p_badcount = invalids;
     output = (nucseq**)realloc(output, sizeof(nucseq*)*(nseqs + 1));
     *OUT_count = nseqs;
     return output;
