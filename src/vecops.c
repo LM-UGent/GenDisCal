@@ -1331,7 +1331,8 @@ uint64_t* vec_toranks(double* vec, size_t len) {
     for (i = 0;i < (uint64_t)len;i++) {
         order[i] = i;
     }
-    vec_sort_by((void*)order, sizeof(uint64_t), vec, len);
+    /* sort the copy: vec_sort_by reorders the values it sorts by */
+    vec_sort_by((void*)order, sizeof(uint64_t), tmpvec, len);
     for (i = 0;i < (uint64_t)len;i++) {
         result[order[i]] = i;
     }

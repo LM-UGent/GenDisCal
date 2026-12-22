@@ -712,16 +712,15 @@ int set_method_function(args_t* args, genosig_df* mf, any_t* metharg) {
 }
 
 void write_sigfile(const char* basename, genosig_t* source) {
-    PF_t* f;
     char* newname;
     size_t baselen;
     baselen = strlen(basename);
     newname = (char*)malloc(baselen + 5);
     memcpy(newname, basename, baselen);
     memcpy(newname + baselen, ".sig", 5);
-    PFopen(&f, newname, "wb");
-    genosig_savebin(source,f);
-    PFclose(f);
+    /* genosig_export adds the prefix genosig_import looks for */
+    genosig_export(source, newname);
+    free(newname);
 }
 genosig_t* get_signatures(char* filename, genosig_bf basis, size_t nlen, size_t minseqlen, int nonredundant, int singlestrand, int keepgenome, genosig_t* refgenes, size_t winsize) {
     genosig_t* result;
@@ -988,6 +987,8 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
     renaminglevelmin = 6.0;
     renaminglevelmax = 7.0;
     nfiles = *numfiles;
+    /* stays 0 if no signature can be loaded */
+    *p_nsearch = 0;
     nocalc = set_basis_function(args, &bf, sig_len, &kmerlen);
     winsize = 0;
     if (bf == genosig_minhash) {
@@ -1152,8 +1153,8 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
             ifl_added = ((*i_p)++);
             while(ifl_added<nfiles) {
                 result[ifl_added] = get_signatures(sourcefiles[ifl_added], bf, kmerlen, minseqlen, nonred, singlestrand, 0, refgenes, winsize);
-                muxed = genosig_info_ismuxed(result[ifl_added]);
                 if (result[ifl_added]) {
+                    muxed = genosig_info_ismuxed(result[ifl_added]);
                     if (!muxed && gensigs == 1 && !endswith(".sig", sourcefiles[ifl_added]))
                         write_sigfile(sourcefiles[ifl_added], result[ifl_added]);
                     nullflag = 0;
@@ -1182,13 +1183,40 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
         #ifndef NOOPENMP
         omp_set_num_threads(1);
         #endif
+        /* the query of a search is the last file: without it, the search would silently use another file as the query */
+        if (args_ispresent(args, "search") && nfiles > 0 && !result[nfiles - 1]) {
+            args_report_error(NULL, "The search query <%s> could not be loaded! Aborting.\n", sourcefiles[nfiles - 1]);
+            for (i = 0;i < nfiles;i++) {
+                if (result[i]) genosig_free(result[i]);
+                result[i] = NULL;
+            }
+            if (taxtree) taxtree_free(taxtree);
+            if (refgenes) genosig_free(refgenes);
+            *numfiles = 0;
+            return result;
+        }
+        /* move the files that could not be loaded to the end: the code below expects the n loaded signatures to come first */
+        /* the file names are moved along, so that sourcefiles[i] remains the source of result[i] */
+        j = 0;
+        for (i = 0;i < nfiles;i++) {
+            if (result[i]) {
+                if (i != j) {
+                    result[j] = result[i];
+                    result[i] = NULL;
+                    tmpstr = sourcefiles[j];
+                    sourcefiles[j] = sourcefiles[i];
+                    sourcefiles[i] = tmpstr;
+                }
+                j++;
+            }
+        }
         /* report loading result */
         args_report_progress(NULL, _LLD_ "/" _LLD_ " (%d%%) files loaded \n", n, nfiles, (int)((n * 100) / nfiles));
         if (n != nfiles) {
             if (nfiles - n != 1)
                 args_report_warning(NULL, "Some " _LLD_ " files could not be properly loaded\n", nfiles - n);
             else if (badload)
-                args_report_warning(NULL, "<%> could not be properly loaded\n", badload);
+                args_report_warning(NULL, "<%s> could not be properly loaded\n", badload);
         }
         /* demultiplex multiplexed signatures*/
         nfiles = n;
