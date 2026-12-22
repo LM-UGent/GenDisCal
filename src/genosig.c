@@ -975,6 +975,11 @@ genosig_t* genosig_importextra(char* filename, uint32_t flags) {
             else if (formattype == prefix1 || formattype == prefix2) {
                 result = genosig_loadbin(f);
             }
+            if (!result && endswith(".sig", filename)) {
+                /* .sig files written by versions up to 1.3.1 lack the prefix */
+                PFrewind(f);
+                result = genosig_loadbin(f);
+            }
             if (!result && endswith(".sdb", filename)) {
                 PFrewind(f);
                 result = genosig_import_v1muxed(f);

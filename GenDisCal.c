@@ -712,16 +712,15 @@ int set_method_function(args_t* args, genosig_df* mf, any_t* metharg) {
 }
 
 void write_sigfile(const char* basename, genosig_t* source) {
-    PF_t* f;
     char* newname;
     size_t baselen;
     baselen = strlen(basename);
     newname = (char*)malloc(baselen + 5);
     memcpy(newname, basename, baselen);
     memcpy(newname + baselen, ".sig", 5);
-    PFopen(&f, newname, "wb");
-    genosig_savebin(source,f);
-    PFclose(f);
+    /* genosig_export adds the prefix genosig_import looks for */
+    genosig_export(source, newname);
+    free(newname);
 }
 genosig_t* get_signatures(char* filename, genosig_bf basis, size_t nlen, size_t minseqlen, int nonredundant, int singlestrand, int keepgenome, genosig_t* refgenes, size_t winsize) {
     genosig_t* result;
@@ -1152,8 +1151,8 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
             ifl_added = ((*i_p)++);
             while(ifl_added<nfiles) {
                 result[ifl_added] = get_signatures(sourcefiles[ifl_added], bf, kmerlen, minseqlen, nonred, singlestrand, 0, refgenes, winsize);
-                muxed = genosig_info_ismuxed(result[ifl_added]);
                 if (result[ifl_added]) {
+                    muxed = genosig_info_ismuxed(result[ifl_added]);
                     if (!muxed && gensigs == 1 && !endswith(".sig", sourcefiles[ifl_added]))
                         write_sigfile(sourcefiles[ifl_added], result[ifl_added]);
                     nullflag = 0;
@@ -1182,13 +1181,19 @@ genosig_t** GenDisCal_get_signatures(args_t* args, char** sourcefiles, size_t* n
         #ifndef NOOPENMP
         omp_set_num_threads(1);
         #endif
+        /* drop the files that could not be loaded: the code below expects the n loaded signatures to come first */
+        j = 0;
+        for (i = 0;i < nfiles;i++) {
+            if (result[i]) result[j++] = result[i];
+        }
+        for (i = j;i < nfiles;i++) result[i] = NULL;
         /* report loading result */
         args_report_progress(NULL, _LLD_ "/" _LLD_ " (%d%%) files loaded \n", n, nfiles, (int)((n * 100) / nfiles));
         if (n != nfiles) {
             if (nfiles - n != 1)
                 args_report_warning(NULL, "Some " _LLD_ " files could not be properly loaded\n", nfiles - n);
             else if (badload)
-                args_report_warning(NULL, "<%> could not be properly loaded\n", badload);
+                args_report_warning(NULL, "<%s> could not be properly loaded\n", badload);
         }
         /* demultiplex multiplexed signatures*/
         nfiles = n;
