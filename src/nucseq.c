@@ -1432,11 +1432,11 @@ int64_t* minhash_Msig(nucseq** allsequences, size_t nseqs, int k, size_t siglen,
         i++;
     }
     free(valuetable);
-    if (siglen > j) {
-        for (i = j;i < siglen;i++)
-            valuetable2[i] = 0x7FFFFFFFFFFFFFFF;
-        /* by using this number, we guarantee that these values will have the lowest priority*/
-    }
+    /* element 0 holds the number of sampled k-mers and the hashes occupy
+       elements 1 to j, so the padding starts at j + 1 */
+    for (i = j + 1;i <= siglen;i++)
+        valuetable2[i] = 0x7FFFFFFFFFFFFFFF;
+    /* this value marks unused elements: no hash can be equal to it */
     /*cleanup*/
     ht64_free(ht_seq);
     hashdesc_free(hash);
