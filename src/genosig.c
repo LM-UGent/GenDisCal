@@ -2261,10 +2261,21 @@ static inline double resemblance2ANI(double v, double k, double genomesize) {
     if (v == 0.0)return 0;
     return 1.0 + log(v * 2 / (1 + v)) / k;
 }
+#define MINHASH_UNUSED  0x7FFFFFFFFFFFFFFF
+static size_t minhash_count(int64_t* sig, size_t siglen) {
+    /* Element 0 of a hash list is the number of sampled k-mers, not a hash.
+       The hashes follow in increasing order, and the elements left over when
+       the genome yields too few of them hold MINHASH_UNUSED. */
+    size_t n;
+    n = 1;
+    while (n < siglen && sig[n] != MINHASH_UNUSED) n++;
+    return n;
+}
 double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
     int64_t* s1;
     int64_t* s2;
     size_t i, j;
+    size_t endA, endB;
     size_t AinterB;
     size_t AunionB;
     double k;
@@ -2280,9 +2291,13 @@ double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
     }
     s1 = (int64_t*)A->sigdata;
     s2 = (int64_t*)B->sigdata;
-    i = j = 0;
+    endA = minhash_count(s1, A->siglen);
+    endB = minhash_count(s2, B->siglen);
+    /* without a single hash there is nothing to estimate from */
+    if (endA <= 1 || endB <= 1) return NAN;
+    i = j = 1;
     AinterB = AunionB = 0;
-    while (i < A->siglen && j < B->siglen) {
+    while (i < endA && j < endB) {
         if (s1[i] == s2[j]) {
             i++;
             j++;
@@ -2296,6 +2311,12 @@ double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
         }
         AunionB++;
     }
+    /* A full list is only a sample of the smallest hashes: nothing is known
+       beyond its last one, so the comparison stops there. A list which is not
+       full holds every hash of its genome, and whatever remains in the other
+       list is then known to be absent from it. */
+    if (i == endA && endA < A->siglen) AunionB += endB - j;
+    if (j == endB && endB < B->siglen) AunionB += endA - i;
     resemblance = ((double)AinterB) / ((double)AunionB);
     return 1 - resemblance2ANI(resemblance, k, (double)((s1[0] + s2[0]) / 2));
 }
