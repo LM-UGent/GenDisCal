@@ -75,9 +75,11 @@ size_t _hash_index_basic(void* data, size_t datasize, hashdesc_t* desc) {
     size_t i;
     uint64_t h;
     uint64_t factor;
-    char* x;
+    /* plain char is unsigned on some platforms (ARM, PowerPC), where bytes
+       above 0x7f would otherwise give a different hash */
+    signed char* x;
     h = datasize*desc->v3;
-    x = (char*)data;
+    x = (signed char*)data;
     factor = desc->v1;
     for (i = 0; i < datasize; i++)
         h = ((h*factor) + x[i] + desc->v3) % desc->v2;

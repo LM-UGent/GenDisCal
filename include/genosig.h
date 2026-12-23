@@ -83,6 +83,8 @@ double genodist_jaccard(genosig_t* A, genosig_t* B, any_t flags);
 double genodist_hamming(genosig_t* A, genosig_t* B, any_t flags);
 double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags);
 double genodist_approxANI_unbound(genosig_t* A, genosig_t* B, any_t flags);
+double genodist_approxANI_binomial(genosig_t* A, genosig_t* B, any_t flags);
+double genodist_approxANI_binomial_unbound(genosig_t* A, genosig_t* B, any_t flags);
 double genodist_SVC(genosig_t* A, genosig_t* B, any_t maxdelta);
 double genodist_satman(genosig_t* A, genosig_t* B, any_t maxdelta);
 double genodist_PaSiTL(genosig_t* A, genosig_t* B, any_t maxdelta);

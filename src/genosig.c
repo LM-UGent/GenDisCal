@@ -2257,32 +2257,45 @@ double genodist_hamming(genosig_t* A, genosig_t* B, any_t flags) {
     }
     return result;
 }
-static inline double resemblance2ANI(double v, double k, double genomesize) {
+static inline double resemblance2ANI(double v, double k) {
     if (v == 0.0)return 0;
     return 1.0 + log(v * 2 / (1 + v)) / k;
 }
-double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
+#define MINHASH_UNUSED  0x7FFFFFFFFFFFFFFF
+static size_t minhash_count(int64_t* sig, size_t siglen) {
+    /* Element 0 of a hash list is the number of sampled k-mers, not a hash.
+       The hashes follow in increasing order, and the elements left over when
+       the genome yields too few of them hold MINHASH_UNUSED. */
+    size_t n;
+    n = 1;
+    while (n < siglen && sig[n] != MINHASH_UNUSED) n++;
+    return n;
+}
+/* Jaccard index of the k-mer sets behind two hash lists. Returns NAN when
+   one of them holds no hash; *p_k receives the k-mer length to convert with */
+static double minhash_resemblance(genosig_t* A, genosig_t* B, any_t flags, double* p_k) {
     int64_t* s1;
     int64_t* s2;
     size_t i, j;
+    size_t endA, endB;
     size_t AinterB;
     size_t AunionB;
     double k;
-    double resemblance;
-    /* if different signature types are supplied, don't bother comparing them */
-    if (A->sigtype != B->sigtype) return -1;
-    if (A == B) return 0;
-
     k = flags.d;
     if (k == 0) {
         if (A->window <= MINMINHASHLEN)k = 21;
         else k = (double)(A->window);
     }
+    *p_k = k;
     s1 = (int64_t*)A->sigdata;
     s2 = (int64_t*)B->sigdata;
-    i = j = 0;
+    endA = minhash_count(s1, A->siglen);
+    endB = minhash_count(s2, B->siglen);
+    /* without a single hash there is nothing to estimate from */
+    if (endA <= 1 || endB <= 1) return NAN;
+    i = j = 1;
     AinterB = AunionB = 0;
-    while (i < A->siglen && j < B->siglen) {
+    while (i < endA && j < endB) {
         if (s1[i] == s2[j]) {
             i++;
             j++;
@@ -2296,12 +2309,48 @@ double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
         }
         AunionB++;
     }
-    resemblance = ((double)AinterB) / ((double)AunionB);
-    return 1 - resemblance2ANI(resemblance, k, (double)((s1[0] + s2[0]) / 2));
+    /* A full list is only a sample of the smallest hashes: nothing is known
+       beyond its last one, so the comparison stops there. A list which is not
+       full holds every hash of its genome, and whatever remains in the other
+       list is then known to be absent from it. */
+    if (i == endA && endA < A->siglen) AunionB += endB - j;
+    if (j == endB && endB < B->siglen) AunionB += endA - i;
+    return ((double)AinterB) / ((double)AunionB);
+}
+double genodist_approxANI(genosig_t* A, genosig_t* B, any_t flags){
+    double k;
+    double resemblance;
+    /* if different signature types are supplied, don't bother comparing them */
+    if (A->sigtype != B->sigtype) return -1;
+    if (A == B) return 0;
+    resemblance = minhash_resemblance(A, B, flags, &k);
+    return 1 - resemblance2ANI(resemblance, k);
+}
+double genodist_approxANI_binomial(genosig_t* A, genosig_t* B, any_t flags) {
+    /* approxANI converts the Jaccard index j with the Mash distance, which
+       rests on a Poisson model: identity = 1 + ln(2j/(1+j))/k. That is the
+       first-order approximation of the value below and falls short of it as
+       the genomes diverge.
+       When every base matches independently with probability p, a k-mer is
+       conserved with probability p^k, which 2j/(1+j) estimates; hence the
+       k-th root. See Ondov et al. 2019 (Mash Screen), Sarmashghi et al. 2019
+       (Skmer) and Belbasi et al. 2022. */
+    double k;
+    double resemblance;
+    if (A->sigtype != B->sigtype) return -1;
+    if (A == B) return 0;
+    resemblance = minhash_resemblance(A, B, flags, &k);
+    return 1 - pow(resemblance * 2 / (1 + resemblance), 1.0 / k);
 }
 double genodist_approxANI_unbound(genosig_t* A, genosig_t* B, any_t flags) {
     double tmp;
     tmp = 100. - (genodist_approxANI(A, B, flags) * 100);
+    if (tmp > 100)tmp = 0;
+    return tmp;
+}
+double genodist_approxANI_binomial_unbound(genosig_t* A, genosig_t* B, any_t flags) {
+    double tmp;
+    tmp = 100. - (genodist_approxANI_binomial(A, B, flags) * 100);
     if (tmp > 100)tmp = 0;
     return tmp;
 }
