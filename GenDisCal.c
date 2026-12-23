@@ -190,6 +190,10 @@ args_t* GenDisCal_init_args(int argc, char** argv) {
         "    Identity (ANI). This method is similar to the one used by the \n"
         "    Mash software (Ondov et al., Gen. biol., 2016)\n"
         "    The ambiguity region for species is [0.04-0.06]\n"
+        " > approxANI-binomial (no equivalent)\n"
+        "    Uses the same minhash signatures as approxANI, with a binomial\n"
+        "    model of k-mer conservation. Under independent substitutions,\n"
+        "    this avoids the Poisson approximation used by approxANI.\n"
         " > combinedSpecies (no equivalent)\n"
         "    combinedSpecies produces a probability that two genomes belong to\n"
         "    the same bacterial species, based on multiple metrics\n"
@@ -460,7 +464,7 @@ int set_basis_function(args_t* args, genosig_bf* bf, size_t* sig_len, size_t* km
             kmerlen = 6;
             *sig_len = (1LL << (6 * 2));
         }
-        else if (strcmp(presetstr, "approxANI") == 0) {
+        else if (strcmp(presetstr, "approxANI") == 0 || strcmp(presetstr, "approxANI-binomial") == 0) {
             args_report_info(NULL, "Basis is minhash\n");
             *bf = genosig_minhash;
             kmerlen = 21;
@@ -598,6 +602,18 @@ int set_method_function(args_t* args, genosig_df* mf, any_t* metharg) {
             }
             resarg.d = 21.0;
         }
+        else if (strcmp(presetstr, "approxANI-binomial") == 0) {
+            args_report_info(NULL, "Method is approxANI-binomial\n");
+            if (commonform) {
+                *mf = genodist_approxANI_binomial_unbound;
+                args_report_info(NULL, "Ouput should range from 100 (max similarity) to 0 (min similarity)\n");
+            }
+            else {
+                *mf = genodist_approxANI_binomial;
+                args_report_info(NULL, "Ouput should range from 0 (max similarity) to 1 (min similarity)\n");
+            }
+            resarg.d = 21.0;
+        }
         else {
             args_report_warning(NULL, "Unknown preset <%s>, using default method: <PaSiT 0.02>\n", presetstr);
             *mf = genodist_satman;
@@ -692,6 +708,18 @@ int set_method_function(args_t* args, genosig_df* mf, any_t* metharg) {
             }
             else {
                 *mf = genodist_approxANI;
+                args_report_info(NULL, "Ouput should range from 0 (max similarity) to 1 (min similarity)\n");
+            }
+            resarg.d = args_getdoublefromstr(args, "method", 1, 21.0);
+        }
+        else if (strcmp(methstr, "approxANI-binomial") == 0) {
+            *mf = genodist_approxANI_binomial;
+            if (commonform) {
+                *mf = genodist_approxANI_binomial_unbound;
+                args_report_info(NULL, "Ouput should range from 100 (max similarity) to 0 (min similarity)\n");
+            }
+            else {
+                *mf = genodist_approxANI_binomial;
                 args_report_info(NULL, "Ouput should range from 0 (max similarity) to 1 (min similarity)\n");
             }
             resarg.d = args_getdoublefromstr(args, "method", 1, 21.0);
